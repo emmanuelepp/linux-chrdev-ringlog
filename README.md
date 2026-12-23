@@ -44,13 +44,3 @@ cat /dev/ringlog | tail -2      # 1999, 2000
 
 rmmod ringlog
 ```
-
-## How it works
-
-All the code is in [`ringlog.c`](ringlog.c):
-
-- It is a *misc device*: `module_misc_device()` creates `/dev/ringlog` on load and removes it on unload.
-- The log is a fixed array plus two counters: `head` (where the next byte goes) and `len` (bytes stored).
-- `write()` copies bytes in with `get_user()`, moving `head` and wrapping at the end of the array.
-- `read()` starts at the oldest byte and copies out with `put_user()`. The file offset tracks how much was read, so `cat` stops at the end.
-- A mutex makes each `write()` and `read()` happen as a whole, so concurrent writers do not mix bytes within one write.
