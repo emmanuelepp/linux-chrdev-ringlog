@@ -3,11 +3,11 @@
 A small Linux character device driver: `/dev/ringlog`, a log kept inside the kernel that records who wrote each message.
 
 ```
-$ echo hola > /dev/ringlog
-$ python3 -c 'open("/dev/ringlog", "w").write("desde python")'
+$ echo hello > /dev/ringlog
+$ python3 -c 'open("/dev/ringlog", "w").write("from python")'
 $ cat /dev/ringlog
-[    4.995089] 419 sh: hola
-[    5.290172] 422 python3: desde python
+[    4.995089] 419 sh: hello
+[    5.290172] 422 python3: from python
 ```
 
 - Each `write()` is one entry. The kernel adds the time since boot and the PID and name of the writing process, so a program cannot lie about who it is.
