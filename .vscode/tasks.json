@@ -5,19 +5,28 @@
       "label": "kernel: build module",
       "type": "shell",
       "command": "make compdb",
-      "options": { "cwd": "${fileDirname}" },
+      "options": { "cwd": "${workspaceFolder}" },
       "group": { "kind": "build", "isDefault": true },
       "presentation": { "reveal": "always", "clear": true },
       "problemMatcher": {
         "base": "$gcc",
-        "fileLocation": ["autoDetect", "${fileDirname}"]
+        "fileLocation": ["autoDetect", "${workspaceFolder}"]
       }
+    },
+    {
+      "label": "kernel: test in VM",
+      "type": "shell",
+      "command": "make test",
+      "options": { "cwd": "${workspaceFolder}" },
+      "group": { "kind": "test", "isDefault": true },
+      "presentation": { "reveal": "always", "clear": true },
+      "problemMatcher": []
     },
     {
       "label": "kernel: clean module",
       "type": "shell",
       "command": "make clean",
-      "options": { "cwd": "${fileDirname}" },
+      "options": { "cwd": "${workspaceFolder}" },
       "problemMatcher": []
     }
   ]
