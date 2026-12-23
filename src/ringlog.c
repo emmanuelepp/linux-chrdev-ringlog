@@ -1,64 +1,87 @@
 // SPDX-License-Identifier: GPL-2.0
-/*
- * ringlog: a character device that keeps the last RINGLOG_SIZE bytes
- * written to /dev/ringlog. Reading returns them, oldest first.
- * When the buffer is full, new bytes overwrite the oldest ones.
- */
 #include <linux/fs.h>
+#include <linux/math64.h>
 #include <linux/miscdevice.h>
 #include <linux/module.h>
 #include <linux/mutex.h>
+#include <linux/sched.h>
+#include <linux/string.h>
+#include <linux/timekeeping.h>
 #include <linux/uaccess.h>
 
-#define RINGLOG_SIZE 4096
+#define RINGLOG_ENTRIES 64
+#define RINGLOG_MSG_MAX 128
 
-static char ring[RINGLOG_SIZE];
-static size_t head;	   /* where the next byte goes */
-static size_t len;	   /* bytes stored, at most RINGLOG_SIZE */
-static DEFINE_MUTEX(lock); /* protects ring, head and len */
+struct ringlog_entry {
+	u64 time_ns;
+	pid_t pid;
+	char comm[TASK_COMM_LEN];
+	char msg[RINGLOG_MSG_MAX];
+};
+
+static struct ringlog_entry entries[RINGLOG_ENTRIES];
+static u64 next_seq;
+static DEFINE_MUTEX(lock);
 
 static ssize_t ringlog_write(struct file *file, const char __user *buf,
 			     size_t count, loff_t *ppos)
 {
-	ssize_t ret = 0;
+	char msg[RINGLOG_MSG_MAX];
+	size_t len = min(count, sizeof(msg) - 1);
+	struct ringlog_entry *e;
 	size_t i;
-	char c;
+
+	if (copy_from_user(msg, buf, len))
+		return -EFAULT;
+	if (len && msg[len - 1] == '\n')
+		len--;
+	msg[len] = '\0';
+
+	for (i = 0; i < len; i++)
+		if ((unsigned char)msg[i] < ' ')
+			msg[i] = ' ';
 
 	mutex_lock(&lock);
-	for (i = 0; i < count; i++) {
-		if (get_user(c, buf + i)) {
-			ret = -EFAULT;
-			break;
-		}
-		ring[head] = c;
-		head = (head + 1) % RINGLOG_SIZE;
-		if (len < RINGLOG_SIZE)
-			len++;
-	}
+	e = &entries[next_seq % RINGLOG_ENTRIES];
+	e->time_ns = ktime_get_ns();
+	e->pid = current->tgid;
+	get_task_comm(e->comm, current);
+	strscpy(e->msg, msg);
+	next_seq++;
 	mutex_unlock(&lock);
 
-	return i ? i : ret;
+	return count;
 }
 
 static ssize_t ringlog_read(struct file *file, char __user *buf, size_t count,
 			    loff_t *ppos)
 {
-	ssize_t ret = 0;
-	size_t oldest, i;
+	char line[RINGLOG_MSG_MAX + 64];
+	struct ringlog_entry *e;
+	u64 first, sec;
+	u32 nsec;
+	int len;
 
 	mutex_lock(&lock);
-	oldest = (head + RINGLOG_SIZE - len) % RINGLOG_SIZE;
-	for (i = 0; i < count && *ppos + i < len; i++) {
-		if (put_user(ring[(oldest + *ppos + i) % RINGLOG_SIZE],
-			     buf + i)) {
-			ret = -EFAULT;
-			break;
-		}
+	first = next_seq > RINGLOG_ENTRIES ? next_seq - RINGLOG_ENTRIES : 0;
+	if (*ppos < first)
+		*ppos = first;
+	if (*ppos >= next_seq) {
+		mutex_unlock(&lock);
+		return 0;
 	}
-	*ppos += i;
+	e = &entries[*ppos % RINGLOG_ENTRIES];
+	sec = div_u64_rem(e->time_ns, NSEC_PER_SEC, &nsec);
+	len = scnprintf(line, sizeof(line), "[%5llu.%06u] %d %s: %s\n", sec,
+			nsec / 1000, e->pid, e->comm, e->msg);
 	mutex_unlock(&lock);
 
-	return i ? i : ret;
+	if (len > count)
+		return -EINVAL;
+	if (copy_to_user(buf, line, len))
+		return -EFAULT;
+	(*ppos)++;
+	return len;
 }
 
 static const struct file_operations ringlog_fops = {
@@ -73,9 +96,8 @@ static struct miscdevice ringlog_dev = {
 	.fops = &ringlog_fops,
 };
 
-/* Registers /dev/ringlog on load and removes it on unload. */
 module_misc_device(ringlog_dev);
 
 MODULE_LICENSE("GPL");
 MODULE_AUTHOR("Emmanuel");
-MODULE_DESCRIPTION("In-kernel ring buffer log exposed as /dev/ringlog");
+MODULE_DESCRIPTION("Small in-kernel log: /dev/ringlog records who wrote what");
