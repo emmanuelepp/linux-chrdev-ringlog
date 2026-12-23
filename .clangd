@@ -1,0 +1,13 @@
+# GCC flags used by Kbuild that clangd does not understand.
+CompileFlags:
+  Remove:
+    - -mpreferred-stack-boundary=*
+    - -mindirect-branch=*
+    - -mindirect-branch-register
+    - -mindirect-branch-cs-prefix
+    - -mfunction-return=*
+    - -mharden-sls=*
+    - -mrecord-mcount
+    - -fno-allow-store-data-races
+    - -fconserve-stack
+    - -fsanitize=bounds-strict

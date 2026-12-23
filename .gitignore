@@ -53,3 +53,24 @@ dkms.conf
 
 # debug information files
 *.dwo
+
+# Kbuild output
+compile_commands.json
+
+# clangd index
+.cache/
+
+# Editor: share only the build task and recommended extensions
+.vscode/*
+!.vscode/tasks.json
+!.vscode/extensions.json
+
+# Kernel image for the VM
+vm/
+
+# Labs
+labs/
+
+# User space binaries and traces
+trace.txt
+summary.txt
